@@ -26,6 +26,7 @@ import {
   Cesium3DTileset,
   createGooglePhotorealistic3DTileset,
   GoogleMaps,
+  Color,
 } from 'cesium';
 
 const cesiumBaseUrl = `${window.location.origin}/cesium/`;
@@ -186,14 +187,18 @@ export async function createViewer(options: ViewerOptions): Promise<ViewerResult
   }
 
   if (!imageryLoaded) {
-    viewer.imageryLayers.addImageryProvider(
-      new UrlTemplateImageryProvider({
-        url: `${window.location.origin}/maps/tiles/dark_all/{z}/{x}/{y}.png`,
-        credit: '© OpenStreetMap contributors © CARTO',
-        maximumLevel: 19,
-      })
-    );
-    console.log('[Cesium] CartoDB Dark Matter imagery loaded as fallback');
+    try {
+      viewer.imageryLayers.addImageryProvider(
+        new UrlTemplateImageryProvider({
+          url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          credit: '© Esri — Source: Esri, Maxar, Earthstar Geographics',
+          maximumLevel: 19,
+        })
+      );
+      console.log('[Cesium] OpenStreetMap imagery loaded as fallback');
+    } catch (err) {
+      console.warn('[Cesium] OpenStreetMap imagery unavailable:', err);
+    }
   }
 
   // Load OSM Buildings (3D buildings) - requires valid Ion token
@@ -247,6 +252,7 @@ export async function createViewer(options: ViewerOptions): Promise<ViewerResult
   viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
 
   const scene = viewer.scene;
+  scene.globe.baseColor = Color.fromCssColorString('#7f8793');
   scene.globe.depthTestAgainstTerrain = has3DTerrain;
   scene.fog.enabled = true;
   scene.fog.density = 0.00012;
