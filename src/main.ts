@@ -109,11 +109,12 @@ async function initApp(): Promise<void> {
       await initializeSimulation(config, updateProgress);
     },
     onSimulationReady: async () => {
-      await menuMusicManager.stop();
-      if (audioContext?.state === 'suspended') {
-        await audioContext.resume();
-      }
+      // Start the simulation immediately; fading the menu music must not
+      // delay the Cesium render loop or leave the page at the initial globe.
       simLoop?.start();
+      viewer?.scene.requestRender();
+      void menuMusicManager.stop();
+      void audioContext?.resume();
     },
     onCancelLoading: () => {
       console.log('Loading cancelled');
@@ -288,7 +289,9 @@ async function initializeSimulation(
       audioEngine = null;
     }
   }
-  await initAudio();
+  // Audio loading can be slow or blocked by browser autoplay/network policy.
+  // Never block the flight initialization on optional aircraft audio.
+  void initAudio();
 
   cameraController = new CameraController(viewer, { mode: 'orbit' }, updateCameraLabel);
   unbindCameraKeys = bindCameraKeys(cameraController);
@@ -524,8 +527,8 @@ async function initializeSimulation(
         await initializeSimulation(config, updateProgress);
       },
       onSimulationReady: async () => {
-        await menuMusicManager.stop();
         simLoop?.start();
+        void menuMusicManager.stop();
       },
       onCancelLoading: () => {},
       onSettingsChanged: (settings) => {
@@ -572,6 +575,7 @@ async function initializeSimulation(
     audioContext,
   };
 
+  updateProgress('ready', 100);
 }
 
 initApp().catch((err: unknown) => {
