@@ -1,0 +1,14 @@
+{
+  "mcp": {
+    "servers": {
+      "flightsim-verifier": {
+        "type": "local",
+        "command": [
+          "npx",
+          "tsx",
+          "/Users/chengtimmy/GameBuild/mcp-flightsim-verify/src/index.ts"
+        ]
+      }
+    }
+  }
+}

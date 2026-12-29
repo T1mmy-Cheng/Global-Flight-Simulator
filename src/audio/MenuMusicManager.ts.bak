@@ -1,0 +1,374 @@
+/**
+ * Menu Music Manager
+ * Handles background music on start screen and menus
+ * - Attempts to play immediately on page load (respects autoplay policy)
+ * - Loops continuously on all menu screens
+ * - Fades out when simulation starts (loading page ends)
+ * - Resumes when returning to menus
+ * - Syncs with simulation pause state
+ */
+
+export class MenuMusicManager {
+  private audio: HTMLAudioElement | null = null;
+  private audioCtx: AudioContext | null = null;
+  private gainNode: GainNode | null = null;
+  private sourceNode: MediaElementAudioSourceNode | null = null;
+  public is_clicked = false;        // Becomes true when any button clicked, never resets
+  private in_menu = true;            // Tracks if user is in menu screens
+  private targetVolume = 0.3;
+  private currentVolume = 0;
+  private fadeInterval: number | null = null;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      // Create AudioContext immediately (may be suspended initially)
+      this.audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      console.log('[MenuMusicManager] AudioContext created, state:', this.audioCtx.state);
+      
+      // Create gain node for volume control
+      this.gainNode = this.audioCtx.createGain();
+      this.gainNode.gain.value = 0;
+      this.gainNode.connect(this.audioCtx.destination);
+
+      // Create audio element
+      this.audio = new Audio();
+      this.audio.loop = true;
+      this.audio.preload = 'auto';
+      this.audio.crossOrigin = 'anonymous';
+
+      // Create source node from audio element
+      try {
+        this.sourceNode = this.audioCtx.createMediaElementSource(this.audio);
+        this.sourceNode.connect(this.gainNode);
+        console.log('[MenuMusicManager] Audio graph connected: audio -> sourceNode -> gainNode -> destination');
+      } catch (e) {
+        // Fallback: use element volume directly if Web Audio fails
+        console.warn('[MenuMusicManager] Web Audio API failed, using fallback:', e);
+        this.sourceNode = null;
+      }
+
+      // Try to start audio context immediately
+      this.resumeAudioContext();
+
+      // Listen for user interaction to enable autoplay
+      const enableAudio = () => {
+        console.log('[MenuMusicManager] User interaction detected, enabling audio');
+        this.is_clicked = true;  // Set is_clicked on first interaction
+        void this.resumeAudioContext();
+        this.checkAndPlay();
+      };
+      document.addEventListener('pointerdown', enableAudio, { passive: true, once: true });
+      document.addEventListener('keydown', enableAudio, { once: true });
+      document.addEventListener('touchstart', enableAudio, { passive: true, once: true });
+
+      // Also try to play immediately (may be blocked)
+      this.tryPlayImmediately();
+    }
+  }
+
+  /**
+   * Check if music should play based on conditions
+   * Music plays only when: is_clicked === true AND in_menu === true
+   */
+  private checkAndPlay(): void {
+    if (this.is_clicked && this.in_menu && this.audio) {
+      if (this.audio.paused) {
+        this.fadeIn();
+      }
+    }
+  }
+
+  /**
+   * Set menu state - call when entering/leaving menu screens
+   */
+  setInMenu(inMenu: boolean): void {
+    this.in_menu = inMenu;
+    this.checkAndPlay();
+    if (!inMenu && this.audio && !this.audio.paused) {
+      this.fadeOut();
+    }
+  }
+
+  /**
+   * Get click state - useful for debugging
+   */
+  getIsClicked(): boolean {
+    return this.is_clicked;
+  }
+
+  /**
+   * Get menu state - useful for debugging
+   */
+  getInMenu(): boolean {
+    return this.in_menu;
+  }
+
+  private async resumeAudioContext(): Promise<void> {
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      try {
+        await this.audioCtx.resume();
+      } catch (e) {
+        // Ignore - will retry on interaction
+      }
+    }
+  }
+
+  private tryPlayImmediately(): void {
+    if (!this.audio) return;
+    
+    this.audio.play().catch(() => {
+      // Autoplay blocked - will play on first interaction
+    });
+  }
+
+  /**
+   * Set the music source and start loading
+   */
+  setSource(src: string): void {
+    if (this.audio) {
+      this.audio.src = src;
+      this.audio.load();
+    }
+  }
+
+  /**
+   * Set target volume (0-1)
+   */
+  setVolume(volume: number): void {
+    this.targetVolume = Math.max(0, Math.min(1, volume));
+    if (this.gainNode && !this.fadeInterval) {
+      this.gainNode.gain.value = this.targetVolume;
+    }
+  }
+
+  /**
+   * Fade in audio using Web Audio API gain node
+   */
+  private fadeIn(duration = 2000): void {
+    if (!this.gainNode || this.fadeInterval) {
+      console.log('[MenuMusicManager] fadeIn: skipped (no gainNode or already fading)');
+      return;
+    }
+    if (this.gainNode.gain.value >= this.targetVolume * 0.98) {
+      console.log('[MenuMusicManager] fadeIn: already at target volume');
+      return;
+    }
+    
+    console.log('[MenuMusicManager] fadeIn: starting, targetVolume:', this.targetVolume);
+    this.currentVolume = 0;
+    this.gainNode.gain.value = 0;
+    
+    this.resumeAudioContext();
+    
+    const startFadeIn = () => {
+      console.log('[MenuMusicManager] fadeIn: starting playback');
+      this.audio?.play().catch((e) => {
+        console.warn('[MenuMusicManager] Autoplay blocked in fadeIn:', e);
+      });
+
+      const startTime = Date.now();
+      this.fadeInterval = window.setInterval(() => {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        // Ease-out curve
+        const eased = 1 - Math.pow(1 - progress, 3);
+        this.currentVolume = this.targetVolume * eased;
+        if (this.gainNode) {
+          this.gainNode.gain.value = this.currentVolume;
+        }
+        
+        if (progress >= 1) {
+          this.clearFade();
+          console.log('[MenuMusicManager] fadeIn: completed');
+        }
+      }, 16); // ~60fps
+    };
+
+    // Don't wait for canplaythrough - start immediately
+    // The audio will play when enough data is buffered
+    if (this.audio && this.audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+      console.log('[MenuMusicManager] fadeIn: waiting for audio data (readyState:', this.audio.readyState, ')');
+      const onCanPlay = () => {
+        console.log('[MenuMusicManager] Audio can play through, starting fadeIn');
+        this.audio!.removeEventListener('canplaythrough', onCanPlay);
+        startFadeIn();
+      };
+      this.audio.addEventListener('canplaythrough', onCanPlay, { once: true });
+    } else {
+      console.log('[MenuMusicManager] fadeIn: audio ready, starting immediately');
+      startFadeIn();
+    }
+  }
+
+  /**
+   * Fade out audio using Web Audio API gain node
+   */
+  fadeOut(duration = 1500): Promise<void> {
+    return new Promise((resolve) => {
+      if (!this.gainNode || this.fadeInterval) {
+        resolve();
+        return;
+      }
+
+      const startVolume = this.gainNode.gain.value;
+      const startTime = Date.now();
+      
+      this.fadeInterval = window.setInterval(() => {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        // Ease-in curve for fade out
+        const eased = Math.pow(progress, 2);
+        this.currentVolume = startVolume * (1 - eased);
+        if (this.gainNode) {
+          this.gainNode.gain.value = this.currentVolume;
+        }
+        
+        if (progress >= 1) {
+          this.clearFade();
+          resolve();
+        }
+      }, 16);
+    });
+  }
+
+  private clearFade(): void {
+    if (this.fadeInterval) {
+      clearInterval(this.fadeInterval);
+      this.fadeInterval = null;
+    }
+  }
+
+  /**
+   * Start playing menu music (call when showing start screen)
+   * Begins loading and attempts to play immediately
+   */
+  play(): void {
+    console.log('[MenuMusicManager] play() called, is_clicked:', this.is_clicked, 'in_menu:', this.in_menu, 'audio:', !!this.audio, 'audioCtx:', !!this.audioCtx, 'gainNode:', !!this.gainNode);
+    this.resumeAudioContext();
+    if (this.audio) {
+      // Ensure gain node is at 0 for fade in
+      this.gainNode!.gain.value = 0;
+      
+      // Force play immediately, don't wait for canplaythrough
+      // The fadeIn will handle ramping up volume
+      const playAudio = () => {
+        console.log('[MenuMusicManager] Playing audio, gain:', this.gainNode?.gain.value, 'readyState:', this.audio?.readyState);
+        const promise = this.audio!.play();
+        if (promise) {
+          promise.catch((e) => {
+            console.warn('[MenuMusicManager] Autoplay blocked:', e);
+          });
+        };
+      
+      // Try to play immediately - if not enough data, it will play when ready
+      if (this.audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+        playAudio();
+      } else {
+        // Also listen for canplaythrough as backup
+        const onCanPlay = () => {
+          console.log('[MenuMusicManager] Audio can play through');
+          this.audio!.removeEventListener('canplaythrough', onCanPlay);
+          // Don't call playAudio again if already playing
+          if (this.audio!.paused) {
+            this.audio!.play().catch((e) => {
+              console.warn('[MenuMusicManager] Autoplay blocked on canplaythrough:', e);
+            });
+          }
+        };
+        this.audio.addEventListener('canplaythrough', onCanPlay, { once: true });
+        
+        // Also try playing immediately - if enough data is buffered, it will play
+        playAudio();
+      }
+    }
+    this.checkAndPlay();
+  }
+
+  // Pause music (call when leaving menu temporarily) - with fade out
+  async pause(): Promise<void> {
+    console.log('[MenuMusicManager] pause() called');
+    if (this.gainNode && this.gainNode.gain.value > 0) {
+      await this.fadeOut();
+    }
+  }
+
+  /**
+   * Resume music (call when returning to menu) - with fade in
+   */
+  resume(): void {
+    console.log('[MenuMusicManager] resume() called, in_menu:', this.in_menu, 'is_clicked:', this.is_clicked);
+    this.in_menu = true;
+    this.resumeAudioContext();
+    this.checkAndPlay();
+  }
+
+  /**
+   * Stop music completely (call when simulation starts) - with fade out
+   * This is the ONLY way to permanently stop the music
+   */
+  async stop(): Promise<void> {
+    console.log('[MenuMusicManager] stop() called');
+    this.in_menu = false;
+    if (this.gainNode && this.gainNode.gain.value > 0) {
+      await this.fadeOut();
+      if (this.audio) {
+        this.audio.currentTime = 0;
+        this.audio.pause();
+      }
+    }
+  }
+
+  /**
+   * Sync with simulation pause state
+   */
+  setSimulationPaused(paused: boolean): void {
+    if (paused) {
+      if (this.gainNode && this.gainNode.gain.value > 0) {
+        this.fadeOut(500);
+      }
+    } else {
+      this.resumeAudioContext();
+      if (this.is_clicked && this.in_menu) {
+        this.fadeIn(500);
+      }
+    }
+  }
+
+  /**
+   * Get current playback state
+   */
+  getState(): { playing: boolean; volume: number; currentTime: number; duration: number } {
+    return {
+      playing: this.audio !== null && !this.audio.paused && (this.gainNode?.gain.value ?? 0) > 0,
+      volume: this.currentVolume,
+      currentTime: this.audio?.currentTime ?? 0,
+      duration: this.audio?.duration ?? 0,
+    };
+  }
+
+  /**
+   * Cleanup
+   */
+  destroy(): void {
+    this.clearFade();
+    if (this.sourceNode) {
+      this.sourceNode.disconnect();
+      this.sourceNode = null;
+    }
+    if (this.gainNode) {
+      this.gainNode.disconnect();
+      this.gainNode = null;
+    }
+    if (this.audioCtx) {
+      this.audioCtx.close();
+      this.audioCtx = null;
+    }
+    if (this.audio) {
+      this.audio.pause();
+      this.audio = null;
+    }
+  }
+}
+
+// Singleton instance
+export const menuMusicManager = new MenuMusicManager();

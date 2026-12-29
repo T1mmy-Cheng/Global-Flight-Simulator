@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Boeing 787-9 Global Flight Simulator</title>
+  </head>
+  <body>
+    <div id="sim-root">
+      <div id="cesium-container"></div>
+
+      <div id="hud-top-left" class="hud-panel">
+        <div class="hud-title">BOEING 787-9 &bull; VHHH RWY 07R</div>
+        <div id="hud-telemetry" class="hud-telemetry">Initializing...</div>
+      </div>
+
+      <div id="hud-top-right" class="hud-panel hud-actions">
+        <button id="btn-camera" type="button" title="Cycle Camera (C)">Cam: Chase</button>
+        <button id="btn-pause" type="button" title="Pause / Resume (P)">Pause</button>
+        <button id="btn-reset" type="button" title="Reset to Runway (R)">Reset</button>
+        <button id="btn-change-airport" type="button" title="Change Airport">Change Airport</button>
+      </div>
+
+      <div id="pfd-wrapper">
+        <canvas id="pfd-canvas"></canvas>
+      </div>
+
+      <div id="hud-controls-help" class="hud-panel">
+        <div><b>Ctrl+E</b> Engines &bull; <b>W/S</b> Throttle &bull; <b>B</b> Brakes &bull; <b>F</b> Flaps &bull; <b>G</b> Gear &bull; <b>C</b> Cam &bull; <b>P</b> Pause &bull; <b>R</b> Reset</div>
+        <div><b>Left-Drag / Arrows</b> Yoke &bull; <b>A/D</b> Rudder &bull; <b>Right-Drag / Click</b> Look &bull; <b>Scroll</b> Zoom</div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
