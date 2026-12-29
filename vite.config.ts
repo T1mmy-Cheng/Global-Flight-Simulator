@@ -116,10 +116,26 @@ export default defineConfig({
     serveCOEPHeaders(),
     viteStaticCopy({
       targets: [
-        { src: 'node_modules/cesium/Build/Cesium/Workers', dest: cesiumBaseUrl },
-        { src: 'node_modules/cesium/Build/Cesium/ThirdParty', dest: cesiumBaseUrl },
-        { src: 'node_modules/cesium/Build/Cesium/Assets', dest: cesiumBaseUrl },
-        { src: 'node_modules/cesium/Build/Cesium/Widgets', dest: cesiumBaseUrl },
+        {
+          src: 'node_modules/cesium/Build/Cesium/Workers',
+          dest: `${cesiumBaseUrl}/Workers`,
+          rename: { stripBase: 5 },
+        },
+        {
+          src: 'node_modules/cesium/Build/Cesium/ThirdParty',
+          dest: `${cesiumBaseUrl}/ThirdParty`,
+          rename: { stripBase: 5 },
+        },
+        {
+          src: 'node_modules/cesium/Build/Cesium/Assets',
+          dest: `${cesiumBaseUrl}/Assets`,
+          rename: { stripBase: 5 },
+        },
+        {
+          src: 'node_modules/cesium/Build/Cesium/Widgets',
+          dest: `${cesiumBaseUrl}/Widgets`,
+          rename: { stripBase: 5 },
+        },
         { src: 'public/models', dest: '' },
         // Copy AudioWorklet processor to public for direct loading
         { src: 'public/models/b787-9/audio/scripts/engine-processor.js', dest: 'models/b787-9/audio/scripts' },
